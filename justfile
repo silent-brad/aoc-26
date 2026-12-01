@@ -1,13 +1,14 @@
 default:
     @just --list
 
-# Build all targets
 b day:
     odin build day_{{day}}
 
-# Run the toy interpreter
 r day:
     odin run day_{{day}}
+
+t day:
+    odin test day_{{day}}
 
 f day:
     # odin check *.odin
