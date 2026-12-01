@@ -1,14 +1,22 @@
 package day_1
 
 import "core:fmt"
-import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:testing"
+import "core:time"
 
-Frequency_Order :: enum {
-	MOST_COMMON,
-	LEAST_COMMON,
+SAMPLE_INPUT :: #load("../sample-inputs/1.txt", string)
+INPUT :: #load("../inputs/1.txt", string)
+
+parse_numbers :: proc(contents: string) -> (ids: [dynamic]int) {
+	contents := contents
+	for line in strings.split_lines_iterator(&contents) {
+		num, ok := strconv.parse_int(line)
+		fmt.assertf(ok, "Failed to parse number from line: %s", line)
+		append(&ids, num)
+	}
+	return ids
 }
 
 count_ids :: proc(ids: []int) -> []int {
@@ -25,10 +33,11 @@ count_ids :: proc(ids: []int) -> []int {
 
 get_three_ids :: proc(
 	counts: []int,
-	frequency_order: Frequency_Order,
-) -> [3]int {
-	result := [3]int{}
-	for result_index := 0; result_index < len(result); result_index += 1 {
+	is_most_common: bool,
+) -> (
+	result: [3]int,
+) {
+	for result_index := 0; result_index < 3; result_index += 1 {
 		best_id := -1
 		best_count := 0
 		for id := 0; id < len(counts); id += 1 {
@@ -36,25 +45,17 @@ get_three_ids :: proc(
 			if count == 0 do continue
 
 			already_selected := false
-			for previous := 0; previous < result_index; previous += 1 {
-				if result[previous] == id {
+			for previous_id in result[:result_index] {
+				if previous_id == id {
 					already_selected = true
 					break
 				}
 			}
 			if already_selected do continue
 
-			is_better := best_id < 0
-			if !is_better {
-				switch frequency_order {
-				case Frequency_Order.MOST_COMMON:
-					is_better = count > best_count
-				case Frequency_Order.LEAST_COMMON:
-					is_better = count < best_count
-				}
-				if count == best_count && id < best_id do is_better = true
-			}
-			if is_better {
+			if best_id < 0 ||
+			   (is_most_common && count > best_count) ||
+			   (!is_most_common && count < best_count) {
 				best_id = id
 				best_count = count
 			}
@@ -66,41 +67,17 @@ get_three_ids :: proc(
 	return result
 }
 
-get_data :: proc(filepath: string) -> (data: [dynamic]int, ok: bool) {
-	contents, err := os.read_entire_file_from_path(filepath, context.allocator)
-	if err != nil {
-		fmt.printfln("Failed to read file: %s", err)
-		return [dynamic]int{}, false
-	}
-	defer delete(contents, context.allocator)
-
-	it := string(contents)
-	for line in strings.split_lines_iterator(&it) {
-		value, parse_ok := strconv.parse_int(line)
-		if !parse_ok {
-			fmt.printfln(
-				"Failed to parse integer in file %s: %s",
-				filepath,
-				line,
-			)
-			delete(data)
-			return [dynamic]int{}, false
-		}
-		append(&data, value)
-	}
-	return data, true
-}
-
 main :: proc() {
-	input, ok := get_data("inputs/1.txt")
-	if !ok do return
+	start_time := time.now()
+
+	input := parse_numbers(INPUT)
 	defer delete(input)
 
 	counts := count_ids(input[:])
-	defer delete(counts, context.allocator)
+	defer delete(counts)
 
 	// Part 1: Get the three most common IDs and multiply them together.
-	most_common_ids := get_three_ids(counts, Frequency_Order.MOST_COMMON)
+	most_common_ids := get_three_ids(counts, is_most_common = true)
 	solution :=
 		i64(most_common_ids[0]) *
 		i64(most_common_ids[1]) *
@@ -108,25 +85,29 @@ main :: proc() {
 	fmt.printfln("Solution to part one is %d", solution)
 
 	// Part 2: Get the three least common IDs and multiply them together.
-	least_common_ids := get_three_ids(counts, Frequency_Order.LEAST_COMMON)
+	least_common_ids := get_three_ids(counts, is_most_common = false)
 	solution =
 		i64(least_common_ids[0]) *
 		i64(least_common_ids[1]) *
 		i64(least_common_ids[2])
 	fmt.printfln("Solution to part two is %d", solution)
+
+	elapsed := time.since(start_time)
+	fmt.printfln(
+		"Part 1 and 2 took: %.3f ms",
+		time.duration_milliseconds(elapsed),
+	)
 }
 
 @(test)
 test_part_one :: proc(t: ^testing.T) {
-	input, ok := get_data("test-inputs/1.txt")
-	testing.expect(t, ok, "Failed to read test input")
-	if !ok do return
+	input := parse_numbers(SAMPLE_INPUT)
 	defer delete(input)
 
 	counts := count_ids(input[:])
-	defer delete(counts, context.allocator)
+	defer delete(counts)
 
-	most_common_ids := get_three_ids(counts, Frequency_Order.MOST_COMMON)
+	most_common_ids := get_three_ids(counts, is_most_common = true)
 	CORRECT_ANSWER :: [3]int{57, 43, 76}
 	testing.expect(
 		t,
@@ -137,15 +118,13 @@ test_part_one :: proc(t: ^testing.T) {
 
 @(test)
 test_part_two :: proc(t: ^testing.T) {
-	input, ok := get_data("test-inputs/1.txt")
-	testing.expect(t, ok, "Failed to read test input")
-	if !ok do return
+	input := parse_numbers(SAMPLE_INPUT)
 	defer delete(input)
 
 	counts := count_ids(input[:])
-	defer delete(counts, context.allocator)
+	defer delete(counts)
 
-	least_common_ids := get_three_ids(counts, Frequency_Order.LEAST_COMMON)
+	least_common_ids := get_three_ids(counts, is_most_common = false)
 	CORRECT_ANSWER :: [3]int{55, 45, 78}
 	testing.expect(
 		t,
