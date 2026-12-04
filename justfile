@@ -1,11 +1,8 @@
 default:
     @just --list
 
-b day:
-    odin build day_{{day}}
-
 r day:
-    odin run day_{{day}}
+    odin run -o:speed day_{{day}}
 
 t day:
     odin test day_{{day}}
