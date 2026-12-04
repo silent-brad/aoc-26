@@ -76,6 +76,62 @@ count_squares :: proc(bitset: Forest_Bitset) -> int {
 	return total
 }
 
+is_tree_at :: proc(bitset: Forest_Bitset, x, y: int) -> bool {
+	if x < 0 || x >= bitset.width ||
+	   y < 0 || y >= bitset.height {
+		return false
+	}
+
+	word_index := y * bitset.words_per_row + x / 64
+	mask := u64(1) << u64(x % 64)
+	return bitset.cells[word_index] & mask != 0
+}
+
+count_squares_part_two :: proc(bitset: Forest_Bitset) -> int {
+	tree_positions: [dynamic]int
+	defer delete(tree_positions)
+
+	for y in 0 ..< bitset.height {
+		for x in 0 ..< bitset.width {
+			if is_tree_at(bitset, x, y) {
+				append(&tree_positions, y * bitset.width + x)
+			}
+		}
+	}
+
+	total := 0
+	for i in 0 ..< len(tree_positions) {
+		p1 := tree_positions[i]
+		x1 := p1 % bitset.width
+		y1 := p1 / bitset.width
+		for j in i + 1 ..< len(tree_positions) {
+			p2 := tree_positions[j]
+			x2 := p2 % bitset.width
+			y2 := p2 / bitset.width
+			dx := x2 - x1
+			dy := y2 - y1
+			x_sum := x1 + x2
+			y_sum := y1 + y2
+
+			if (x_sum - dy) % 2 != 0 || (y_sum + dx) % 2 != 0 {
+				continue
+			}
+
+			// Rotate half the diagonal by 90 degrees to find the other corners.
+			x3 := (x_sum - dy) / 2
+			y3 := (y_sum + dx) / 2
+			x4 := (x_sum + dy) / 2
+			y4 := (y_sum - dx) / 2
+			if is_tree_at(bitset, x3, y3) && is_tree_at(bitset, x4, y4) {
+				total += 1
+			}
+		}
+	}
+
+	total /= 2
+	return total
+}
+
 main :: proc() {
 	start_time := time.now()
 
@@ -83,6 +139,9 @@ main :: proc() {
 	defer delete(bits.cells)
 	squares := count_squares(bits)
 	fmt.printfln("Part 1: %d", squares)
+
+	squares = count_squares_part_two(bits)
+	fmt.printfln("Part 2: %d", squares)
 
 	elapsed := time.since(start_time)
 	fmt.printfln(
@@ -95,6 +154,23 @@ test_count_squares :: proc(t: ^testing.T, input: string, expect: int) {
 	bits := parse_forest(input)
 	defer delete(bits.cells)
 	squares := count_squares(bits)
+	testing.expectf(
+		t,
+		squares == expect,
+		"Expected %d squares, got %d",
+		expect,
+		squares,
+	)
+}
+
+test_count_squares_part_two :: proc(
+	t: ^testing.T,
+	input: string,
+	expect: int,
+) {
+	bits := parse_forest(input)
+	defer delete(bits.cells)
+	squares := count_squares_part_two(bits)
 	testing.expectf(
 		t,
 		squares == expect,
@@ -252,4 +328,116 @@ test_part_one_ten :: proc(t: ^testing.T) {
 `
 	OUTPUT := 30
 	test_count_squares(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_one :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+#...#
+.....
+.....
+.....
+#...#
+`
+	OUTPUT := 1
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_two :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+.#...
+....#
+.....
+#....
+...#.
+`
+	OUTPUT := 1
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_three :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+..#..
+.....
+#...#
+.....
+..#..
+`
+	OUTPUT := 1
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_four :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+....#..
+.......
+#......
+.......
+......#
+.......
+..#....
+`
+	OUTPUT := 1
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_five :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#
+`
+	OUTPUT := 6
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_six :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#..
+`
+	OUTPUT := 6
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_seven :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+#.###
+.##.#
+##.##
+.#.#.
+.##.#
+`
+	OUTPUT := 5
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
+}
+
+@(test)
+test_part_two_eight :: proc(t: ^testing.T) {
+	SAMPLE_INPUT := `
+#######
+#######
+#######
+#######
+#######
+#######
+#######
+`
+	OUTPUT := 196
+	test_count_squares_part_two(t, SAMPLE_INPUT, OUTPUT)
 }
