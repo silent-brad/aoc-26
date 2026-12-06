@@ -6,13 +6,21 @@ import "core:time"
 
 INPUT :: #load("../inputs/4.txt", string)
 
-solve :: proc(input: string) -> int {
+part_one :: proc(input: string) -> int {
 	input := strings.trim_space(input)
 	lines := strings.split(input, "\n")
 	defer delete(lines)
 	total_instruction_count := 0
 	for line in lines do total_instruction_count += minimum_instructions(line)
 	return total_instruction_count
+}
+
+part_two :: proc(input: string) -> int {
+	barcode_lines := strings.split(strings.trim_space(input), "\n")
+	defer delete(barcode_lines)
+	barcode := strings.join(barcode_lines, "")
+	defer delete(barcode)
+	return minimum_instructions(barcode)
 }
 
 minimum_instructions :: proc(barcode: string) -> int {
@@ -56,7 +64,9 @@ minimum_instructions :: proc(barcode: string) -> int {
 main :: proc() {
 	start_time := time.now()
 
-	fmt.printfln("Part 1: %d", solve(INPUT))
+	fmt.printfln("Part 1: %d", part_one(INPUT))
+
+	fmt.printfln("Part 2: %d", part_two(INPUT))
 
 	elapsed := time.since(start_time)
 	fmt.printfln(
