@@ -2,7 +2,7 @@ default:
     @just --list
 
 r day:
-    odin run -o:speed day_{{day}}
+    odin run day_{{day}}
 
 t day:
     odin test day_{{day}}
