@@ -55,3 +55,10 @@ test_part_one :: proc(t: ^testing.T) {
 	expected := 4268
 	testing.expectf(t, part_one(input) == expected, "Part one failed")
 }
+
+@(test)
+test_part_two :: proc(t: ^testing.T) {
+	input := "[9] [*9] [/2] [1->9] [oct] [bksp]"
+	expected := 35332647
+	testing.expectf(t, part_two(input) == expected, "Part two failed")
+}

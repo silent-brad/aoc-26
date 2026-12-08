@@ -26,10 +26,7 @@ append_number :: proc(display, value: int) -> int {
 }
 
 replace_digit :: proc(display, from, to: int) -> int {
-	if display == 0 {
-		if from == 0 do return to
-		return display
-	}
+	if display == 0 do return to if from == 0 else display
 
 	result := 0
 	place := 1
@@ -87,30 +84,56 @@ trim_command :: proc(token: string) -> string {
 
 part_one :: proc(input: string) -> (sum: int) {
 	tokens := strings.split(input, " ")
-	defer delete(tokens)
 	reachable := make(map[int]bool)
+	defer delete(tokens)
 	defer delete(reachable)
 	reachable[0] = true
 
 	for token1 in tokens {
-		command1 := trim_command(token1)
-		display1 := parse_command(0, command1)
+		display1 := parse_command(0, trim_command(token1))
 		reachable[display1] = true
 
 		for token2 in tokens {
-			command2 := trim_command(token2)
-			display2 := parse_command(display1, command2)
+			display2 := parse_command(display1, trim_command(token2))
 			reachable[display2] = true
 
 			for token3 in tokens {
-				command3 := trim_command(token3)
-				display3 := parse_command(display2, command3)
+				display3 := parse_command(display2, trim_command(token3))
 				reachable[display3] = true
 			}
 		}
 	}
 
-	for value, _ in reachable do sum += value
+	for value in reachable do sum += value
+	return sum
+}
+
+part_two :: proc(input: string) -> (sum: int) {
+	tokens := strings.split(input, " ")
+	reachable := make(map[int]bool)
+	queue: [dynamic]int
+	defer {
+		delete(tokens)
+		delete(reachable)
+		delete(queue)
+	}
+
+	reachable[0] = true
+	append(&queue, 0)
+
+	for head := 0; head < len(queue); head += 1 {
+		display := queue[head]
+		for token in tokens {
+			next := parse_command(display, trim_command(token))
+			if next > 9999 do next = display
+			if !reachable[next] {
+				reachable[next] = true
+				append(&queue, next)
+			}
+		}
+	}
+
+	for value in reachable do sum += value
 	return sum
 }
 
@@ -118,6 +141,8 @@ main :: proc() {
 	start_time := time.now()
 
 	fmt.printfln("Part 1: %d", part_one(INPUT))
+
+	fmt.printfln("Part 2: %d", part_two(INPUT))
 
 	elapsed := time.since(start_time)
 	fmt.printfln(
