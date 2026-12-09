@@ -5,7 +5,6 @@ import "core:strconv"
 import "core:strings"
 import "core:time"
 
-SAMPLE_INPUT :: #load("../sample-inputs/1.txt", string)
 INPUT :: #load("../inputs/1.txt", string)
 
 parse_numbers :: proc(contents: string) -> (ids: [dynamic]int) {

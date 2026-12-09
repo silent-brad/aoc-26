@@ -2,6 +2,28 @@ package day_1
 
 import "core:testing"
 
+SAMPLE_INPUT :: `57
+57
+55
+57
+76
+78
+57
+45
+43
+78
+43
+76
+43
+78
+57
+45
+57
+76
+43
+43
+76`
+
 @(test)
 test_part_one :: proc(t: ^testing.T) {
 	input := parse_numbers(SAMPLE_INPUT)
