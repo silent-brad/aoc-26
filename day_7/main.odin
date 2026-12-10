@@ -25,6 +25,14 @@ Directive_Record :: struct {
 	directive: Directive,
 }
 
+Linear_System :: struct {
+	indices:        map[string]int,
+	augmented:      []f64,
+	pivot_rows:     []int,
+	variable_count: int,
+	stride:         int,
+}
+
 parse_coordinate_pair :: proc(text, line: string) -> [2]int {
 	parts := strings.split(text, ",")
 	defer delete(parts)
@@ -199,53 +207,67 @@ row_reduce :: proc(
 	return
 }
 
-solve :: proc(input, name: string) -> [2]int {
+build_system :: proc(input: string) -> (system: Linear_System) {
 	directives := parse_directives(input)
 	defer delete(directives)
-	indices := make(map[string]int)
-	defer delete(indices)
+	system.indices = make(map[string]int)
 
 	for record in directives {
-		add_variable(record.name, &indices)
+		add_variable(record.name, &system.indices)
 		if record.directive.kind == .Offset {
-			add_variable(record.directive.first_ref, &indices)
+			add_variable(record.directive.first_ref, &system.indices)
 		} else if record.directive.kind == .Midpoint {
-			add_variable(record.directive.first_ref, &indices)
-			add_variable(record.directive.second_ref, &indices)
+			add_variable(record.directive.first_ref, &system.indices)
+			add_variable(record.directive.second_ref, &system.indices)
 		}
 	}
 
-	variable_count := len(indices)
+	system.variable_count = len(system.indices)
 	equation_count := len(directives)
-	stride := variable_count + 2
+	system.stride = system.variable_count + 2
 	// Each row represents one instruction; the last columns hold x and y.
-	augmented := make([]f64, equation_count * stride)
-	defer delete(augmented)
+	system.augmented = make([]f64, equation_count * system.stride)
 
 	for row in 0 ..< equation_count {
-		base := row * stride
-		write_equation(augmented[base:base + stride], directives[row], indices)
+		base := row * system.stride
+		write_equation(
+			system.augmented[base:base + system.stride],
+			directives[row],
+			system.indices,
+		)
 	}
 
-	pivot_rows := row_reduce(augmented[:], equation_count, variable_count)
-	defer delete(pivot_rows)
+	system.pivot_rows = row_reduce(
+		system.augmented[:],
+		equation_count,
+		system.variable_count,
+	)
+	return
+}
 
-	target_column, target_exists := indices[name]
+delete_system :: proc(system: ^Linear_System) {
+	delete(system.indices)
+	delete(system.augmented)
+	delete(system.pivot_rows)
+}
+
+location :: proc(system: Linear_System, name: string) -> [2]int {
+	target_column, target_exists := system.indices[name]
 	fmt.assertf(target_exists, "No location instruction refers to %s", name)
-	target_row := pivot_rows[target_column]
+	target_row := system.pivot_rows[target_column]
 	fmt.assertf(target_row >= 0, "The %s location is not determined", name)
-	target_base := target_row * stride
-	for column in 0 ..< variable_count {
-		if pivot_rows[column] >= 0 do continue
+	target_base := target_row * system.stride
+	for column in 0 ..< system.variable_count {
+		if system.pivot_rows[column] >= 0 do continue
 		fmt.assertf(
-			abs_f64(augmented[target_base + column]) <= LINEAR_EPSILON,
+			abs_f64(system.augmented[target_base + column]) <= LINEAR_EPSILON,
 			"The %s location is not uniquely determined",
 			name,
 		)
 	}
 
-	x_value := augmented[target_base + variable_count]
-	y_value := augmented[target_base + variable_count + 1]
+	x_value := system.augmented[target_base + system.variable_count]
+	y_value := system.augmented[target_base + system.variable_count + 1]
 	x := int(x_value)
 	y := int(y_value)
 	fmt.assertf(
@@ -257,13 +279,21 @@ solve :: proc(input, name: string) -> [2]int {
 	return [2]int{x, y}
 }
 
+solve :: proc(input, name: string) -> [2]int {
+	system := build_system(input)
+	defer delete_system(&system)
+	return location(system, name)
+}
+
 main :: proc() {
 	start_time := time.now()
+	system := build_system(INPUT)
+	defer delete_system(&system)
 
-	shovel := solve(INPUT, "SHOVEL")
+	shovel := location(system, "SHOVEL")
 	fmt.printfln("Part 1: %d,%d", shovel[0], shovel[1])
 
-	x := solve(INPUT, "X")
+	x := location(system, "X")
 	fmt.printfln("Part 2: %d,%d", x[0], x[1])
 
 	elapsed := time.since(start_time)
