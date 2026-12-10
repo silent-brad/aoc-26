@@ -2,6 +2,16 @@ package day_6
 
 import "core:testing"
 
+SAMPLE_INPUT :: `
+7-8
+6-9,8
+1-4,6
+5-7,6,2
+9-2,4
+3-1
+8-3
+`
+
 @(test)
 test_parse_input :: proc(t: ^testing.T) {
 	graph := parse_input("7-8\n8-7\n6-9,8\n")
@@ -29,22 +39,33 @@ test_parse_input :: proc(t: ^testing.T) {
 
 @(test)
 test_part_one :: proc(t: ^testing.T) {
-	input := `
-7-8
-6-9,8
-1-4,6
-5-7,6,2
-9-2,4
-3-1
-8-3
-`
 	expected := 6
-	result := part_one(input)
+	result := part_one(SAMPLE_INPUT)
 	testing.expectf(
 		t,
 		result == expected,
 		"Expected %d, got %d",
 		expected,
 		result,
+	)
+}
+
+@(test)
+test_part_two :: proc(t: ^testing.T) {
+	anchors: [3][2]int
+	anchors[0] = [2]int{11, 20}
+	anchors[1] = [2]int{10, 22}
+	anchors[2] = [2]int{12, 20}
+
+	expected := [2]int{12, 22}
+	result := part_two(SAMPLE_INPUT, anchors, 7)
+	testing.expectf(
+		t,
+		result == expected,
+		"Expected coordinates (%d, %d), got (%d, %d)",
+		expected[0],
+		expected[1],
+		result[0],
+		result[1],
 	)
 }
