@@ -20,6 +20,11 @@ Directive :: struct {
 	second_ref:  string,
 }
 
+Directive_Record :: struct {
+	name:      string,
+	directive: Directive,
+}
+
 parse_coordinate_pair :: proc(text, line: string) -> [2]int {
 	parts := strings.split(text, ",")
 	defer delete(parts)
@@ -34,13 +39,10 @@ parse_coordinate_pair :: proc(text, line: string) -> [2]int {
 parse_directives :: proc(
 	input: string,
 ) -> (
-	directives: map[string]Directive,
-	ambiguous: map[string]bool,
+	directives: [dynamic]Directive_Record,
 ) {
 	lines := strings.split(input, "\n")
 	defer delete(lines)
-	directives = make(map[string]Directive)
-	ambiguous = make(map[string]bool)
 
 	for line in lines {
 		trimmed_line := strings.trim(line, " \t\r\n")
@@ -81,113 +83,188 @@ parse_directives :: proc(
 			trimmed_line,
 		)
 
-		if _, duplicate := directives[name]; duplicate {
-			ambiguous[name] = true
-			continue
-		}
-		directives[name] = directive
+		append(&directives, Directive_Record{name, directive})
 	}
 	return
 }
 
-resolve_location :: proc(
-	name: string,
-	directives: map[string]Directive,
-	ambiguous: map[string]bool,
-	positions: ^map[string][2]int,
-	active: ^map[string]bool,
-) -> (
-	position: [2]int,
-	ok: bool,
-) {
-	if cached, exists := positions^[name]; exists do return cached, true
-	fmt.assertf(
-		!ambiguous[name],
-		"Ambiguous location instruction for %s",
-		name,
-	)
-	directive, exists := directives[name]
-	if !exists || active^[name] do return
+LINEAR_EPSILON :: 1e-8
 
-	active^[name] = true
-	defer { active^[name] = false }
-
-	switch directive.kind {
-	case .Absolute: position = directive.coordinates
-	case .Offset:
-		reference, found := resolve_location(
-			directive.first_ref,
-			directives,
-			ambiguous,
-			positions,
-			active,
-		)
-		if !found do return
-		position = [2]int {
-			reference[0] + directive.coordinates[0],
-			reference[1] + directive.coordinates[1],
-		}
-	case .Midpoint:
-		first, first_found := resolve_location(
-			directive.first_ref,
-			directives,
-			ambiguous,
-			positions,
-			active,
-		)
-		if !first_found do return
-		second, second_found := resolve_location(
-			directive.second_ref,
-			directives,
-			ambiguous,
-			positions,
-			active,
-		)
-		if !second_found do return
-
-		x_sum := first[0] + second[0]
-		y_sum := first[1] + second[1]
-		fmt.assertf(
-			x_sum % 2 == 0 && y_sum % 2 == 0,
-			"Midpoint for %s is not on integer coordinates",
-			name,
-		)
-		position = [2]int{x_sum / 2, y_sum / 2}
-	}
-
-	positions^[name] = position
-	return position, true
+abs_f64 :: proc(value: f64) -> f64 {
+	return value < 0 ? -value : value
 }
 
-part_one :: proc(input: string) -> [2]int {
-	directives, ambiguous := parse_directives(input)
-	positions := make(map[string][2]int)
-	active := make(map[string]bool)
-	defer {
-		delete(directives)
-		delete(ambiguous)
-		delete(positions)
-		delete(active)
+add_variable :: proc(name: string, indices: ^map[string]int) {
+	if _, exists := indices^[name]; !exists do indices^[name] = len(indices^)
+}
+
+write_equation :: proc(
+	row: []f64,
+	record: Directive_Record,
+	indices: map[string]int,
+) {
+	variable_count := len(row) - 2
+	name_column := indices[record.name]
+
+	switch record.directive.kind {
+	case .Absolute:
+		row[name_column] = 1
+		row[variable_count] = f64(record.directive.coordinates[0])
+		row[variable_count + 1] = f64(record.directive.coordinates[1])
+	case .Offset:
+		// name - reference = offset
+		reference_column := indices[record.directive.first_ref]
+		row[name_column] += 1
+		row[reference_column] -= 1
+		row[variable_count] = f64(record.directive.coordinates[0])
+		row[variable_count + 1] = f64(record.directive.coordinates[1])
+	case .Midpoint:
+		// 2 * name - first - second = 0
+		first_column := indices[record.directive.first_ref]
+		second_column := indices[record.directive.second_ref]
+		row[name_column] += 2
+		row[first_column] -= 1
+		row[second_column] -= 1
+	}
+}
+
+row_reduce :: proc(
+	augmented: []f64,
+	equation_count, variable_count: int,
+) -> (
+	pivot_rows: []int,
+) {
+	stride := variable_count + 2
+	pivot_rows = make([]int, variable_count)
+	for column in 0 ..< variable_count do pivot_rows[column] = -1
+
+	next_pivot_row := 0
+	for column in 0 ..< variable_count {
+		if next_pivot_row == equation_count do break
+
+		best_row := next_pivot_row
+		for candidate in next_pivot_row + 1 ..< equation_count {
+			if abs_f64(augmented[candidate * stride + column]) >
+			   abs_f64(augmented[best_row * stride + column]) {
+				best_row = candidate
+			}
+		}
+		if abs_f64(augmented[best_row * stride + column]) <= LINEAR_EPSILON {
+			continue
+		}
+
+		if best_row != next_pivot_row do for c in 0 ..< stride {
+			a := next_pivot_row * stride + c
+			b := best_row * stride + c
+			augmented[a], augmented[b] = augmented[b], augmented[a]
+		}
+
+		pivot_base := next_pivot_row * stride
+		pivot := augmented[pivot_base + column]
+		for c in column ..< stride do augmented[pivot_base + c] /= pivot
+
+		for row in 0 ..< equation_count {
+			if row == next_pivot_row do continue
+			base := row * stride
+			factor := augmented[base + column]
+			if abs_f64(factor) <= LINEAR_EPSILON do continue
+			for c in column ..< stride {
+				augmented[base + c] -= factor * augmented[pivot_base + c]
+			}
+		}
+
+		pivot_rows[column] = next_pivot_row
+		next_pivot_row += 1
 	}
 
-	shovel, ok := resolve_location(
-		"SHOVEL",
-		directives,
-		ambiguous,
-		&positions,
-		&active,
+	for row in 0 ..< equation_count {
+		base := row * stride
+		has_coefficient := false
+		for column in 0 ..< variable_count {
+			if abs_f64(augmented[base + column]) > LINEAR_EPSILON {
+				has_coefficient = true
+				break
+			}
+		}
+		if !has_coefficient {
+			fmt.assertf(
+				abs_f64(augmented[base + variable_count]) <= LINEAR_EPSILON &&
+				abs_f64(augmented[base + variable_count + 1]) <=
+					LINEAR_EPSILON,
+				"Location instructions are inconsistent",
+			)
+		}
+	}
+
+	return
+}
+
+solve :: proc(input, name: string) -> [2]int {
+	directives := parse_directives(input)
+	defer delete(directives)
+	indices := make(map[string]int)
+	defer delete(indices)
+
+	for record in directives {
+		add_variable(record.name, &indices)
+		if record.directive.kind == .Offset {
+			add_variable(record.directive.first_ref, &indices)
+		} else if record.directive.kind == .Midpoint {
+			add_variable(record.directive.first_ref, &indices)
+			add_variable(record.directive.second_ref, &indices)
+		}
+	}
+
+	variable_count := len(indices)
+	equation_count := len(directives)
+	stride := variable_count + 2
+	// Each row represents one instruction; the last columns hold x and y.
+	augmented := make([]f64, equation_count * stride)
+	defer delete(augmented)
+
+	for row in 0 ..< equation_count {
+		base := row * stride
+		write_equation(augmented[base:base + stride], directives[row], indices)
+	}
+
+	pivot_rows := row_reduce(augmented[:], equation_count, variable_count)
+	defer delete(pivot_rows)
+
+	target_column, target_exists := indices[name]
+	fmt.assertf(target_exists, "No location instruction refers to %s", name)
+	target_row := pivot_rows[target_column]
+	fmt.assertf(target_row >= 0, "The %s location is not determined", name)
+	target_base := target_row * stride
+	for column in 0 ..< variable_count {
+		if pivot_rows[column] >= 0 do continue
+		fmt.assertf(
+			abs_f64(augmented[target_base + column]) <= LINEAR_EPSILON,
+			"The %s location is not uniquely determined",
+			name,
+		)
+	}
+
+	x_value := augmented[target_base + variable_count]
+	y_value := augmented[target_base + variable_count + 1]
+	x := int(x_value)
+	y := int(y_value)
+	fmt.assertf(
+		abs_f64(x_value - f64(x)) <= LINEAR_EPSILON &&
+		abs_f64(y_value - f64(y)) <= LINEAR_EPSILON,
+		"The %s location is not on integer coordinates",
+		name,
 	)
-	fmt.assertf(ok, "Could not resolve the SHOVEL location")
-	return shovel
+	return [2]int{x, y}
 }
 
 main :: proc() {
 	start_time := time.now()
 
-	shovel := part_one(INPUT)
+	shovel := solve(INPUT, "SHOVEL")
 	fmt.printfln("Part 1: %d,%d", shovel[0], shovel[1])
 
-	//fmt.printfln("Part 2: %d", part_two(INPUT))
+	x := solve(INPUT, "X")
+	fmt.printfln("Part 2: %d,%d", x[0], x[1])
 
 	elapsed := time.since(start_time)
 	fmt.printfln(

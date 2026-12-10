@@ -17,8 +17,8 @@
   "space_single_line_blocks": true,
   "space_before_brace": true,
   "always_break_after_definition": true,
-  "end_with_newline": true
+  "end_with_newline": true,
   "align_struct_fields": true,
   "align_struct_values": true,
-  "align_comments": true,
+  "align_comments": true
 }
