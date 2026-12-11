@@ -1,11 +1,15 @@
 package day_8
 
 import "core:fmt"
+import "core:math"
 import "core:strconv"
 import "core:strings"
 import "core:time"
+import "core:unicode/utf8"
 
 INPUT :: #load("../inputs/8.txt", string)
+
+ADDED_START_NUM :: 100000000000000
 
 get_input :: proc(input: string) -> (string, int, int) {
 	lines := strings.split(input, "\n")
@@ -27,37 +31,45 @@ get_input :: proc(input: string) -> (string, int, int) {
 	return seed, password_start, password_length
 }
 
-part_one :: proc(input: string) -> string {
-	seed, password_start, password_length := get_input(input)
-	max_length := password_start + password_length
-	max_seed := seed
-	owns_max_seed := false
+char_at :: proc(seed: string, position: int) -> rune {
+	p := position
+	seed_length := len(seed)
+	for p > seed_length {
+		step := int(
+			math.ceil(
+				(math.sqrt(1.0 + 8.0 * f64(p - seed_length)) - 1.0) / 2.0,
+			),
+		)
+		previous_length := seed_length + (step - 1) * step / 2
+		p = 2 * step - p + previous_length
+	}
+	return rune(seed[p - 1])
+}
 
-	for i := 0; len(max_seed) < max_length; i += 1 {
-		start := max_seed[i:i + i + 1]
-		end := strings.reverse(start)
-		defer delete(end)
-		new_seed := strings.concatenate({max_seed, end})
-		if owns_max_seed do delete(max_seed)
-		max_seed = new_seed
-		owns_max_seed = true
+solve :: proc(input: string, added_start_num: int = 0) -> string {
+	seed, password_start, password_length := get_input(input)
+	password_start += added_start_num
+	password := make([]rune, password_length)
+
+	for i in 0 ..< password_length {
+		password[i] = char_at(seed, password_start + i)
 	}
 
-	password := strings.concatenate(
-		{max_seed[password_start - 1:password_start + password_length - 1]},
-	)
-	if owns_max_seed do delete(max_seed)
-	return password
+	password_string := utf8.runes_to_string(password)
+	defer delete(password)
+	return password_string
 }
 
 main :: proc() {
 	start_time := time.now()
 
-	password := part_one(INPUT)
+	password := solve(INPUT)
 	defer delete(password)
 	fmt.printfln("Part 1: %s", password)
 
-	//fmt.printfln("Part 2: %s", part_two(INPUT))
+	password_2 := solve(INPUT, ADDED_START_NUM)
+	defer delete(password_2)
+	fmt.printfln("Part 2: %s", password_2)
 
 	elapsed := time.since(start_time)
 	fmt.printfln(
