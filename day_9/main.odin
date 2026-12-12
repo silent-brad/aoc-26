@@ -33,6 +33,39 @@ Circuit :: struct {
 	length: int,
 }
 
+TRACE_TILES :: [6]Tile {
+	Tile.VERTICAL,
+	Tile.HORIZONTAL,
+	Tile.BELOW_AND_RIGHT,
+	Tile.BELOW_AND_LEFT,
+	Tile.ABOVE_AND_RIGHT,
+	Tile.ABOVE_AND_LEFT,
+}
+
+ALL_TILES :: [7]Tile {
+	Tile.OBSTRUCTION,
+	Tile.VERTICAL,
+	Tile.HORIZONTAL,
+	Tile.BELOW_AND_RIGHT,
+	Tile.BELOW_AND_LEFT,
+	Tile.ABOVE_AND_RIGHT,
+	Tile.ABOVE_AND_LEFT,
+}
+
+UP    :: u8(1)
+RIGHT :: u8(2)
+DOWN  :: u8(4)
+LEFT  :: u8(8)
+
+@(rodata)
+DX := [4]int{-1, 0, 1, 0}
+@(rodata)
+DY := [4]int{0, 1, 0, -1}
+@(rodata)
+DIRECTION := [4]u8{UP, RIGHT, DOWN, LEFT}
+@(rodata)
+OPPOSITE := [4]u8{DOWN, LEFT, UP, RIGHT}
+
 parse_input :: proc(input: string) -> Circuit {
 	lines := strings.split(strings.trim_space(input), "\n")
 	defer delete(lines)
@@ -69,30 +102,6 @@ parse_input :: proc(input: string) -> Circuit {
 	return circuit
 }
 
-TRACE_TILES :: [6]Tile {
-	Tile.VERTICAL,
-	Tile.HORIZONTAL,
-	Tile.BELOW_AND_RIGHT,
-	Tile.BELOW_AND_LEFT,
-	Tile.ABOVE_AND_RIGHT,
-	Tile.ABOVE_AND_LEFT,
-}
-
-ALL_TILES :: [7]Tile {
-	Tile.OBSTRUCTION,
-	Tile.VERTICAL,
-	Tile.HORIZONTAL,
-	Tile.BELOW_AND_RIGHT,
-	Tile.BELOW_AND_LEFT,
-	Tile.ABOVE_AND_RIGHT,
-	Tile.ABOVE_AND_LEFT,
-}
-
-UP :: u8(1)
-RIGHT :: u8(2)
-DOWN :: u8(4)
-LEFT :: u8(8)
-
 tile_connections :: proc(tile: Tile) -> u8 {
 	switch tile {
 	case .VERTICAL: return UP | DOWN
@@ -110,6 +119,160 @@ tile_candidate :: proc(tile: Tile) -> u16 {
 	return u16(1) << u16(tile)
 }
 
+propagate_domains :: proc(domains: []u16, n: int) -> bool {
+	queue := make([]int, len(domains))
+	queued := make([]bool, len(domains))
+	defer delete(queue)
+	defer delete(queued)
+	for i in 0 ..< len(domains) {
+		queue[i] = i
+		queued[i] = true
+	}
+	queue_length := len(domains)
+	for queue_length > 0 {
+		queue_length -= 1
+		index := queue[queue_length]
+		queued[index] = false
+		x, y := index / n, index % n
+		old_domain := domains[index]
+		new_domain := u16(0)
+
+		neighbor_connects := [4]bool{}
+		neighbor_does_not_connect := [4]bool{}
+		for d in 0 ..< 4 {
+			nx, ny := x + DX[d], y + DY[d]
+			neighbor_domain :=
+				domains[nx * n + ny] if nx >= 0 && nx < n && ny >= 0 && ny < n else u16(1) << u16(0)
+
+			for neighbor in ALL_TILES {
+				if neighbor_domain & tile_candidate(neighbor) == 0 do continue
+				if tile_connections(neighbor) & OPPOSITE[d] != 0 {
+					neighbor_connects[d] = true
+				} else do neighbor_does_not_connect[d] = true
+			}
+		}
+
+		for candidate in ALL_TILES {
+			candidate_bit := tile_candidate(candidate)
+			if old_domain & candidate_bit == 0 do continue
+
+			connections := tile_connections(candidate)
+			is_supported := true
+			for d in 0 ..< 4 {
+				if (connections & DIRECTION[d] != 0 &&
+					   !neighbor_connects[d]) ||
+				   (connections & DIRECTION[d] == 0 &&
+						   !neighbor_does_not_connect[d]) {
+					is_supported = false
+					break
+				}
+			}
+
+			if is_supported do new_domain |= candidate_bit
+		}
+
+		if new_domain == 0 do return false
+		if new_domain != old_domain {
+			domains[index] = new_domain
+			for d in 0 ..< 4 {
+				nx, ny := x + DX[d], y + DY[d]
+				if nx < 0 || nx >= n || ny < 0 || ny >= n do continue
+				neighbor := nx * n + ny
+				if !queued[neighbor] {
+					queue[queue_length] = neighbor
+					queue_length += 1
+					queued[neighbor] = true
+				}
+			}
+		}
+	}
+
+	return true
+}
+
+domains_can_form_single_loop :: proc(domains: []u16, n: int) -> bool {
+	possible_connections := make([]u8, len(domains))
+	trace_count := 0
+	start := -1
+	for domain, i in domains {
+		if domain == tile_candidate(.OBSTRUCTION) do continue
+		trace_count += 1
+		if start < 0 do start = i
+		for tile in ALL_TILES {
+			if domain & tile_candidate(tile) != 0 {
+				possible_connections[i] |= tile_connections(tile)
+			}
+		}
+	}
+	if trace_count == 0 do return false
+
+	visited := make([]bool, len(domains))
+	queue := make([]int, trace_count)
+	queue[0] = start
+	visited[start] = true
+	reached := 1
+	for head := 0; head < reached; head += 1 {
+		index := queue[head]
+		x, y := index / n, index % n
+		for d in 0 ..< 4 {
+			if possible_connections[index] & DIRECTION[d] == 0 do continue
+			nx, ny := x + DX[d], y + DY[d]
+			if nx < 0 || nx >= n || ny < 0 || ny >= n do continue
+			neighbor := nx * n + ny
+			if visited[neighbor] ||
+			   possible_connections[neighbor] & OPPOSITE[d] == 0 {
+				continue
+			}
+			visited[neighbor] = true
+			queue[reached] = neighbor
+			reached += 1
+		}
+	}
+
+	defer {
+		delete(possible_connections)
+		delete(visited)
+		delete(queue)
+	}
+
+	return reached == trace_count
+}
+
+solve_domains :: proc(domains: []u16, n: int) -> bool {
+	if !propagate_domains(domains, n) || !domains_can_form_single_loop(domains, n) do return false
+
+	branch_index := -1
+	fewest_options := len(TRACE_TILES) + 1
+	for domain, i in domains {
+		if domain == tile_candidate(.OBSTRUCTION) do continue
+		options := 0
+		for tile in TRACE_TILES {
+			if domain & tile_candidate(tile) != 0 do options += 1
+		}
+		if options > 1 && options < fewest_options {
+			branch_index = i
+			fewest_options = options
+		}
+	}
+	if branch_index < 0 do return true
+
+	for tile in TRACE_TILES {
+		candidate := tile_candidate(tile)
+		if domains[branch_index] & candidate == 0 do continue
+
+		branch := make([]u16, len(domains))
+		copy(branch, domains)
+		branch[branch_index] = candidate
+		if solve_domains(branch, n) {
+			copy(domains, branch)
+			delete(branch)
+			return true
+		}
+		delete(branch)
+	}
+	return false
+}
+
 fill_in_circuit :: proc(circuit: Circuit) -> Circuit {
 	n := circuit.length
 	domains := make([]u16, n * n)
@@ -122,73 +285,10 @@ fill_in_circuit :: proc(circuit: Circuit) -> Circuit {
 			}
 		} else do domains[i] = tile_candidate(tile)
 	}
-
-	dx := [4]int{-1, 0, 1, 0}
-	dy := [4]int{0, 1, 0, -1}
-	direction := [4]u8{UP, RIGHT, DOWN, LEFT}
-	opposite := [4]u8{DOWN, LEFT, UP, RIGHT}
-
-	changed := true
-	for changed {
-		changed = false
-		for x in 0 ..< n {
-			for y in 0 ..< n {
-				index := x * n + y
-				old_domain := domains[index]
-				new_domain := u16(0)
-
-				neighbor_connects := [4]bool{}
-				neighbor_does_not_connect := [4]bool{}
-				for d in 0 ..< 4 {
-					nx, ny := x + dx[d], y + dy[d]
-					neighbor_domain := tile_candidate(.OBSTRUCTION)
-					if nx >= 0 && nx < n && ny >= 0 && ny < n {
-						neighbor_domain = domains[nx * n + ny]
-					}
-
-					for neighbor in ALL_TILES {
-						if neighbor_domain & tile_candidate(neighbor) == 0 do continue
-						if tile_connections(neighbor) & opposite[d] != 0 {
-							neighbor_connects[d] = true
-						} else do neighbor_does_not_connect[d] = true
-					}
-				}
-
-				for candidate in ALL_TILES {
-					candidate_bit := tile_candidate(candidate)
-					if old_domain & candidate_bit == 0 do continue
-
-					connections := tile_connections(candidate)
-					is_supported := true
-					for d in 0 ..< 4 {
-						has_support := neighbor_does_not_connect[d]
-						if connections & direction[d] != 0 {
-							has_support = neighbor_connects[d]
-						}
-						if !has_support {
-							is_supported = false
-							break
-						}
-					}
-
-					if is_supported do new_domain |= candidate_bit
-				}
-
-				if new_domain == 0 {
-					fmt.assertf(
-						false,
-						"No valid tile at row %d, column %d",
-						x,
-						y,
-					)
-				}
-				if new_domain != old_domain {
-					domains[index] = new_domain
-					changed = true
-				}
-			}
-		}
-	}
+	fmt.assertf(
+		solve_domains(domains, n),
+		"No single connected circuit can be formed",
+	)
 
 	new_circuit := Circuit {
 		tiles  = make([]Tile, n * n),
@@ -206,6 +306,12 @@ fill_in_circuit :: proc(circuit: Circuit) -> Circuit {
 			new_circuit.tiles[i] = candidate
 			break
 		}
+		fmt.assertf(
+			new_circuit.tiles[i] != .DAMAGED,
+			"Could not determine tile at row %d, column %d",
+			i / n,
+			i % n,
+		)
 	}
 	return new_circuit
 }
@@ -213,7 +319,7 @@ fill_in_circuit :: proc(circuit: Circuit) -> Circuit {
 solve :: proc(input: string) -> int {
 	circuit := parse_input(input)
 	filled_circuit := fill_in_circuit(circuit)
-	defer delete(circuit.tiles)
+	delete(circuit.tiles)
 	defer delete(filled_circuit.tiles)
 
 	trace_times := TRACE_TIME
@@ -234,11 +340,8 @@ main :: proc() {
 	start_time := time.now()
 
 	result := solve(INPUT)
-	fmt.printfln("Part 1: %d", result)
+	fmt.printfln("Part 2: %d", result)
 
 	elapsed := time.since(start_time)
-	fmt.printfln(
-		"Part 1 and 2 took: %.3f ms",
-		time.duration_milliseconds(elapsed),
-	)
+	fmt.printfln("Part 2 took: %.3f ms", time.duration_milliseconds(elapsed))
 }

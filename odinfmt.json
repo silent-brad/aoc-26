@@ -8,11 +8,12 @@
   "indent_cases": false,
   "sort_imports": true,
   "inline_single_stmt_case": true,
+  "space_single_line_blocks": true,
   "space_around_operator": true,
   "spaces_around_colons": false,
   "spaces_around_brackets": false,
   "spaces_around_parens": false,
-  "trailing_commas": true,
+  "trailing_commas": false,
   "trim_blocks": true,
   "space_single_line_blocks": true,
   "space_before_brace": true,
@@ -20,5 +21,7 @@
   "end_with_newline": true,
   "align_struct_fields": true,
   "align_struct_values": true,
-  "align_comments": true
+  "align_constant_definitions": true,
+  "align_comments": true,
+  "multiline_composite_literals": true
 }

@@ -9,6 +9,13 @@ L..7..
 ......
 ...#..`
 
+SAMPLE_INPUT_EXPECTED :: `F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ`
+
 LARGE_SAMPLE_INPUT :: `..........
 .|.F..|...
 ..|....-..
@@ -20,28 +27,23 @@ L...#...-.
 ..||..-.-.
 ..........`
 
-LARGE_SAMPLE_EXPECTED :: `F7F-.....7
-|||F..|L..
-..||FJL-..
-...LJF-..J
-L..7#L..-7
-F..JF-.F7|
-|F7#L..|||
-|||F...JLJ
-||||..---7
+LARGE_SAMPLE_EXPECTED :: `
+F7F-7F7F-7
+|||FJ||L7|
+||||FJL-J|
+|LJLJF---J
+L--7#L---7
+F--JF-7F7|
+|F7#L7||||
+|||F7|LJLJ
+|||||L---7
 LJLJL----J`
 
 @(test)
 test_fill_in_circuit :: proc(t: ^testing.T) {
-	expected := `F-7#F7
-L.....
-F..JF.
-L..7..
-F.....
-L-J#LJ`
 	input := parse_input(SAMPLE_INPUT)
 	result := fill_in_circuit(input)
-	expected_circuit := parse_input(expected)
+	expected_circuit := parse_input(SAMPLE_INPUT_EXPECTED)
 	defer delete(input.tiles)
 	defer delete(result.tiles)
 	defer delete(expected_circuit.tiles)
@@ -80,8 +82,8 @@ test_fill_in_larger_circuit :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_part_one :: proc(t: ^testing.T) {
-	expected := 290521
+test_circuit :: proc(t: ^testing.T) {
+	expected := 662985
 	result := solve(SAMPLE_INPUT)
 	testing.expectf(
 		t,
@@ -93,8 +95,8 @@ test_part_one :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_part_one_larger_circuit :: proc(t: ^testing.T) {
-	expected := 1853455
+test_larger_circuit :: proc(t: ^testing.T) {
+	expected := 2663193
 	result := solve(LARGE_SAMPLE_INPUT)
 	testing.expectf(
 		t,
