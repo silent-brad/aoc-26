@@ -167,6 +167,6 @@ test_dijkstra :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_part_one_example :: proc(t: ^testing.T) {
-	testing.expect_value(t, part_one(EXAMPLE_INPUT), 19_472_200)
+test_solve_example :: proc(t: ^testing.T) {
+	testing.expect_value(t, solve(EXAMPLE_INPUT), 19_472_200)
 }
